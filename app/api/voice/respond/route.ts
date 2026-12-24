@@ -3,6 +3,8 @@ import twilio from "twilio";
 import { prisma } from "@/lib/prisma";
 import { runAgentTurn, type AgentMessage } from "@/lib/agent";
 import { validateTwilioSignature } from "@/lib/twilioAuth";
+import { admitMessage } from "@/lib/rateLimit";
+import { MAX_MESSAGE_LENGTH } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
   const form = await request.formData();
@@ -17,7 +19,7 @@ export async function POST(request: NextRequest) {
   }
 
   const callSid = params.CallSid ?? "unknown";
-  const speechResult = params.SpeechResult ?? "";
+  const speechResult = (params.SpeechResult ?? "").slice(0, MAX_MESSAGE_LENGTH);
   const sessionId = `voice_${callSid}`;
 
   const twiml = new twilio.twiml.VoiceResponse();
@@ -28,9 +30,11 @@ export async function POST(request: NextRequest) {
     return new NextResponse(twiml.toString(), { headers: { "Content-Type": "text/xml" } });
   }
 
-  await prisma.message.create({
-    data: { sessionId, channel: "VOICE", role: "USER", content: speechResult },
-  });
+  if (!(await admitMessage(sessionId, speechResult, "VOICE"))) {
+    twiml.say("Sorry, this demo line has reached its limit. Goodbye.");
+    twiml.hangup();
+    return new NextResponse(twiml.toString(), { headers: { "Content-Type": "text/xml" } });
+  }
 
   const priorMessages = await prisma.message.findMany({
     where: { sessionId },
