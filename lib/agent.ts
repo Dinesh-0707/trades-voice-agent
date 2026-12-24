@@ -1,5 +1,6 @@
 import { GoogleGenAI, type FunctionDeclaration, type Content, type Part } from "@google/genai";
 import { prisma } from "./prisma";
+import { sameName } from "./security";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -86,11 +87,8 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       }
 
       // A phone number alone must not attach this visitor to someone else's record.
-      let customer = phone
-        ? await prisma.customer.findFirst({
-            where: { phone, name: { equals: customerName, mode: "insensitive" } },
-          })
-        : null;
+      const samePhone = phone ? await prisma.customer.findMany({ where: { phone } }) : [];
+      let customer = samePhone.find((c) => sameName(c.name, customerName)) ?? null;
       if (!customer) {
         customer = await prisma.customer.create({
           data: { name: customerName, phone, address },
@@ -130,11 +128,12 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       const accepted = input.accepted === true;
       if (!customerName) return { found: false };
 
-      const quote = await prisma.quote.findFirst({
-        where: { customer: { name: { equals: customerName, mode: "insensitive" } }, status: "SENT" },
+      const openQuotes = await prisma.quote.findMany({
+        where: { status: "SENT" },
         orderBy: { sentAt: "desc" },
         include: { customer: true },
       });
+      const quote = openQuotes.find((q) => q.customer && sameName(q.customer.name, customerName));
 
       if (!quote) {
         return { found: false };

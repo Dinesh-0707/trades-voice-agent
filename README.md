@@ -54,7 +54,8 @@ This is a portfolio demo, not a production system. Do not enter real personal de
 - Chat is limited per session, per client and per day; messages are capped at 1,000 characters.
 - Password sign-in allows 5 attempts per client in 15 minutes.
 - Voice webhooks are rejected unless `TWILIO_AUTH_TOKEN` is set and the signature is valid.
-- The reseed endpoint is `POST /api/admin/seed` with the header `Authorization: Bearer <DASHBOARD_PASSWORD>`. It deletes all demo data.
+- Demo data is reset with a local script, `npm run seed`, not a web endpoint. It asks you to confirm the database host.
+- Changing a dashboard password signs out existing sessions.
 - Run `npm test` for the security tests.
 
 Known limits: one shared password, no per-user accounts, and no automatic deletion of stored messages.

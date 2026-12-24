@@ -30,6 +30,19 @@ export function hashClient(headers: Headers): string {
   return createHmac("sha256", sessionSecret()).update(ip).digest("hex").slice(0, 16);
 }
 
+/** Ties a session to the current password, so changing it signs everyone out. */
+export function passwordVersion(password: string | undefined): string {
+  return createHmac("sha256", sessionSecret()).update(password ?? "").digest("hex").slice(0, 16);
+}
+
+/**
+ * Exact, case-insensitive name comparison. Do not use a database "insensitive equals" for
+ * this: it runs as ILIKE, where a visitor's "%" or "_" matches other people's names.
+ */
+export function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 export function newVisitorId(clientHash: string): string {
   return `web_${clientHash}_${randomUUID()}`;
 }

@@ -102,3 +102,29 @@ test("voice webhooks reject unsigned requests", async () => {
     assert.equal(res.status, 403);
   }
 });
+
+test("changing the password ends existing sessions", async () => {
+  const { createDashboardSessionToken, verifyDashboardSessionToken } = await import("../lib/dashboardAuth");
+  process.env.DASHBOARD_PASSWORD = "first-password";
+  const token = await createDashboardSessionToken();
+  assert.equal(await verifyDashboardSessionToken(token), true);
+  process.env.DASHBOARD_PASSWORD = "second-password";
+  assert.equal(await verifyDashboardSessionToken(token), false);
+});
+
+test("a correctly signed Twilio request is accepted", async () => {
+  process.env.TWILIO_AUTH_TOKEN = "test-token";
+  const twilio = (await import("twilio")).default;
+  const { validateTwilioSignature } = await import("../lib/twilioAuth");
+  const url = "https://x.test/api/voice/respond";
+  const params = { CallSid: "CA1", SpeechResult: "hello" };
+  const signature = twilio.getExpectedTwilioSignature("test-token", url, params);
+  assert.equal(validateTwilioSignature(url, params, signature), true);
+  assert.equal(validateTwilioSignature(url, { ...params, SpeechResult: "changed" }, signature), false);
+});
+
+test("name matching treats wildcards as ordinary characters", async () => {
+  const { sameName } = await import("../lib/security");
+  assert.equal(sameName("jane doe ", "Jane Doe"), true);
+  for (const probe of ["%", "J%", "Jane _oe", "Jane"]) assert.equal(sameName(probe, "Jane Doe"), false);
+});
