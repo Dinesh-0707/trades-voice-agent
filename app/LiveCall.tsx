@@ -88,7 +88,7 @@ export default function LiveCall() {
           )}
         </div>
         <p className="px-4 pt-3 border-t border-white/10 text-[11px] text-amber-400">
-          Portfolio demo: do not enter real names, phone numbers or addresses.
+          Portfolio demo with fictional data: do not enter real names, phone numbers or addresses. Phone calls and quote changes are switched off.
         </p>
         <div className="px-4 py-3 flex gap-2">
           <input

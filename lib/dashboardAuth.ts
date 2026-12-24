@@ -4,7 +4,7 @@ const COOKIE_NAME = "dispatch_session";
 
 export async function createDashboardSessionToken() {
   const pv = passwordVersion(process.env.DASHBOARD_PASSWORD);
-  return signToken({ role: "dispatcher", pv }, "dispatcher", 60 * 60 * 12);
+  return signToken({ role: "dispatcher", pv }, "dispatcher", 60 * 60 * 2);
 }
 
 export async function verifyDashboardSessionToken(token: string | undefined) {

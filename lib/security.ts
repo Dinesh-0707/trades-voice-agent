@@ -1,7 +1,7 @@
 // Small, dependency-light security helpers. No database or framework imports,
 // so they can be unit tested directly.
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, decodeJwt, jwtVerify } from "jose";
 
 export const MAX_MESSAGE_LENGTH = 1000;
 export const VISITOR_COOKIE = "visitor_session";
@@ -35,14 +35,6 @@ export function passwordVersion(password: string | undefined): string {
   return createHmac("sha256", sessionSecret()).update(password ?? "").digest("hex").slice(0, 16);
 }
 
-/**
- * Exact, case-insensitive name comparison. Do not use a database "insensitive equals" for
- * this: it runs as ILIKE, where a visitor's "%" or "_" matches other people's names.
- */
-export function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase();
-}
-
 export function newVisitorId(clientHash: string): string {
   return `web_${clientHash}_${randomUUID()}`;
 }
@@ -51,9 +43,15 @@ export function signToken(claims: Record<string, string>, audience: string, ttlS
   return new SignJWT(claims)
     .setProtectedHeader({ alg: "HS256" })
     .setAudience(audience)
+    .setJti(randomUUID())
     .setIssuedAt()
     .setExpirationTime(Math.floor(Date.now() / 1000) + ttlSeconds)
     .sign(sessionSecret());
+}
+
+/** The unique ID of an already-verified token, used to revoke it. */
+export function tokenId(token: string): string | undefined {
+  return decodeJwt(token).jti;
 }
 
 export async function verifyToken(token: string | undefined, audience: string) {

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { COOKIE_NAME, verifyDashboardSessionToken } from "@/lib/dashboardAuth";
+import { hasActiveSession } from "@/lib/session";
+import { COOKIE_NAME } from "@/lib/dashboardAuth";
 import { prisma } from "@/lib/prisma";
 import { logoutOfDispatch, markJobComplete } from "@/app/actions/dispatch";
 
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function DispatchPage() {
   // Checked here as well as in proxy.ts, so the data does not depend on the proxy alone.
   const token = (await cookies()).get(COOKIE_NAME)?.value;
-  if (!(await verifyDashboardSessionToken(token))) redirect("/dispatch/login");
+  if (!(await hasActiveSession(token))) redirect("/dispatch/login");
 
   const jobs = await prisma.job.findMany({
     orderBy: { createdAt: "desc" },

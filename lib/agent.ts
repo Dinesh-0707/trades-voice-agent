@@ -1,6 +1,5 @@
 import { GoogleGenAI, type FunctionDeclaration, type Content, type Part } from "@google/genai";
 import { prisma } from "./prisma";
-import { sameName } from "./security";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
@@ -12,7 +11,7 @@ Your job on every call or chat:
 1. Find out what's going on: the customer's name, phone or address if relevant, and the issue.
 2. Judge urgency: EMERGENCY (active flooding, no heat in freezing weather, gas smell, safety risk), SAME_DAY, or ROUTINE.
 3. Once you have enough details, call book_job to create the job and dispatch a technician. Emergencies get dispatched immediately; routine jobs get scheduled for the next available slot.
-4. If the customer is responding about an existing quote (accepting or wanting to proceed), call respond_to_quote.
+4. You cannot look up, accept or change existing quotes. If asked about one, say a team member will need to confirm their identity and follow up.
 5. Always confirm to the customer what's booked and roughly when to expect the technician, using the eta/scheduling info book_job returns.
 
 Hard rules:
@@ -36,18 +35,6 @@ const tools: FunctionDeclaration[] = [
         urgency: { type: "string", enum: ["EMERGENCY", "SAME_DAY", "ROUTINE"] },
       },
       required: ["customerName", "issue", "urgency"],
-    },
-  },
-  {
-    name: "respond_to_quote",
-    description: "Record a customer's response to an existing quote (accept or decline) and book the job if accepted.",
-    parametersJsonSchema: {
-      type: "object",
-      properties: {
-        customerName: { type: "string" },
-        accepted: { type: "boolean" },
-      },
-      required: ["customerName", "accepted"],
     },
   },
 ];
@@ -87,13 +74,10 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       }
 
       // A phone number alone must not attach this visitor to someone else's record.
-      const samePhone = phone ? await prisma.customer.findMany({ where: { phone } }) : [];
-      let customer = samePhone.find((c) => sameName(c.name, customerName)) ?? null;
-      if (!customer) {
-        customer = await prisma.customer.create({
-          data: { name: customerName, phone, address },
-        });
-      }
+      // Visitors are not identity-checked, so never attach them to an existing customer record.
+      const customer = await prisma.customer.create({
+        data: { name: customerName, phone, address },
+      });
 
       const technician = await findAvailableTechnician();
       const reference = `J-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -121,63 +105,6 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
         technician: technician?.name ?? "next available technician",
         eta,
         crmStatus: job.crmStatus,
-      };
-    }
-    case "respond_to_quote": {
-      const customerName = String(input.customerName ?? "").trim();
-      const accepted = input.accepted === true;
-      if (!customerName) return { found: false };
-
-      const openQuotes = await prisma.quote.findMany({
-        where: { status: "SENT" },
-        orderBy: { sentAt: "desc" },
-        include: { customer: true },
-      });
-      const quote = openQuotes.find((q) => q.customer && sameName(q.customer.name, customerName));
-
-      if (!quote) {
-        return { found: false };
-      }
-
-      await prisma.quote.update({
-        where: { id: quote.id },
-        data: { status: accepted ? "ACCEPTED" : "DECLINED", respondedAt: new Date() },
-      });
-
-      if (!accepted) {
-        return { found: true, accepted: false };
-      }
-
-      const technician = await findAvailableTechnician();
-      const reference = `J-${Math.floor(1000 + Math.random() * 9000)}`;
-      const eta = generateEta("SAME_DAY");
-
-      const job = await prisma.job.create({
-        data: {
-          reference,
-          // sessionId is unique, so only the first job of a conversation carries it.
-          sessionId: (await prisma.job.findUnique({ where: { sessionId } })) ? null : sessionId,
-          customerId: quote.customerId,
-          issue: quote.description,
-          urgency: "SAME_DAY",
-          status: "SCHEDULED",
-          technicianId: technician?.id,
-          eta,
-          crmStatus: "SYNCED",
-          crmRef: `SIM-${reference}`,
-          source: channel,
-        },
-      });
-
-      await prisma.quote.update({ where: { id: quote.id }, data: { jobId: job.id } });
-
-      return {
-        found: true,
-        accepted: true,
-        jobId: job.id,
-        reference: job.reference,
-        technician: technician?.name ?? "next available technician",
-        eta,
       };
     }
     default:

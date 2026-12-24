@@ -10,6 +10,13 @@ function dailyLimit() {
   return Number.isInteger(value) && value > 0 ? value : 300;
 }
 
+/** Deletes messages older than MESSAGE_RETENTION_DAYS. Off unless that variable is set. */
+export async function purgeExpiredMessages() {
+  const days = Number(process.env.MESSAGE_RETENTION_DAYS);
+  if (!Number.isInteger(days) || days < 1) return;
+  await prisma.message.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - days * DAY) } } });
+}
+
 /**
  * Stores the visitor's message first, then counts. Counting after the insert means
  * parallel requests see each other and cannot all slip under the limit.
@@ -21,6 +28,7 @@ export async function admitMessage(
   channel: "CHAT" | "VOICE",
   clientHash?: string
 ): Promise<boolean> {
+  await purgeExpiredMessages();
   const row = await prisma.message.create({
     data: { sessionId, channel, role: "USER", content },
   });

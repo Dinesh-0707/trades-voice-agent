@@ -4,14 +4,15 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { createDashboardSessionToken, verifyDashboardSessionToken, COOKIE_NAME } from "@/lib/dashboardAuth";
+import { createDashboardSessionToken, COOKIE_NAME } from "@/lib/dashboardAuth";
+import { hasActiveSession, revokeSession } from "@/lib/session";
 import { admitLoginAttempt, clearLoginAttempts } from "@/lib/rateLimit";
 import { hashClient, safeEqual } from "@/lib/security";
 
 // Server Actions can be POSTed to directly, so each one checks the session itself.
 async function requireSession() {
   const token = (await cookies()).get(COOKIE_NAME)?.value;
-  if (!(await verifyDashboardSessionToken(token))) throw new Error("Unauthorized");
+  if (!(await hasActiveSession(token))) throw new Error("Unauthorized");
 }
 
 export async function loginToDispatch(_state: { error?: string } | undefined, formData: FormData) {
@@ -40,7 +41,7 @@ export async function loginToDispatch(_state: { error?: string } | undefined, fo
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 60 * 12,
+    maxAge: 60 * 60 * 2,
   });
 
   redirect("/dispatch");
@@ -48,6 +49,7 @@ export async function loginToDispatch(_state: { error?: string } | undefined, fo
 
 export async function logoutOfDispatch() {
   const cookieStore = await cookies();
+  await revokeSession(cookieStore.get(COOKIE_NAME)?.value);
   cookieStore.delete(COOKIE_NAME);
   redirect("/dispatch/login");
 }
