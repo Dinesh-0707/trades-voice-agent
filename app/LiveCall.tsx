@@ -16,12 +16,7 @@ type JobState = {
   technician: { name: string } | null;
 } | null;
 
-function newSessionId() {
-  return `s_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-}
-
 export default function LiveCall() {
-  const [sessionId] = useState(newSessionId);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -47,10 +42,13 @@ export default function LiveCall() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, message: text }),
+        body: JSON.stringify({ message: text }),
       });
-      if (!res.ok) throw new Error(await res.text());
       const data = await res.json();
+      if (!res.ok) {
+        setMessages((m) => [...m, { role: "assistant", content: data.error ?? "Something went wrong." }]);
+        return;
+      }
       setMessages((m) => [...m, { role: "assistant", content: data.reply }]);
       setJob(data.job);
     } catch {
@@ -89,9 +87,13 @@ export default function LiveCall() {
             </div>
           )}
         </div>
-        <div className="px-4 py-3 border-t border-white/10 flex gap-2">
+        <p className="px-4 pt-3 border-t border-white/10 text-[11px] text-amber-400">
+          Portfolio demo: do not enter real names, phone numbers or addresses.
+        </p>
+        <div className="px-4 py-3 flex gap-2">
           <input
             value={input}
+            maxLength={1000}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") send();

@@ -1,29 +1,13 @@
-import { SignJWT, jwtVerify } from "jose";
+import { signToken, verifyToken } from "./security";
 
 const COOKIE_NAME = "dispatch_session";
 
-function getSecret() {
-  const password = process.env.DASHBOARD_PASSWORD;
-  if (!password) throw new Error("DASHBOARD_PASSWORD is not set");
-  return new TextEncoder().encode(password);
-}
-
 export async function createDashboardSessionToken() {
-  return new SignJWT({ role: "dispatcher" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("12h")
-    .sign(getSecret());
+  return signToken({ role: "dispatcher" }, "dispatcher", 60 * 60 * 12);
 }
 
 export async function verifyDashboardSessionToken(token: string | undefined) {
-  if (!token) return false;
-  try {
-    await jwtVerify(token, getSecret());
-    return true;
-  } catch {
-    return false;
-  }
+  return (await verifyToken(token, "dispatcher"))?.role === "dispatcher";
 }
 
 export { COOKIE_NAME };

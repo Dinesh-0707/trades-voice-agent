@@ -71,7 +71,26 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       const issue = input.issue ? String(input.issue) : undefined;
       const urgency = (input.urgency as "EMERGENCY" | "SAME_DAY" | "ROUTINE") ?? "ROUTINE";
 
-      let customer = phone ? await prisma.customer.findFirst({ where: { phone } }) : null;
+      const existing = await prisma.job.findUnique({
+        where: { sessionId },
+        include: { technician: true },
+      });
+      if (existing) {
+        return {
+          jobId: existing.id,
+          reference: existing.reference,
+          technician: existing.technician?.name ?? "next available technician",
+          eta: existing.eta,
+          crmStatus: existing.crmStatus,
+        };
+      }
+
+      // A phone number alone must not attach this visitor to someone else's record.
+      let customer = phone
+        ? await prisma.customer.findFirst({
+            where: { phone, name: { equals: customerName, mode: "insensitive" } },
+          })
+        : null;
       if (!customer) {
         customer = await prisma.customer.create({
           data: { name: customerName, phone, address },
@@ -107,11 +126,12 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       };
     }
     case "respond_to_quote": {
-      const customerName = String(input.customerName ?? "");
-      const accepted = Boolean(input.accepted);
+      const customerName = String(input.customerName ?? "").trim();
+      const accepted = input.accepted === true;
+      if (!customerName) return { found: false };
 
       const quote = await prisma.quote.findFirst({
-        where: { customer: { name: { contains: customerName, mode: "insensitive" } }, status: "SENT" },
+        where: { customer: { name: { equals: customerName, mode: "insensitive" } }, status: "SENT" },
         orderBy: { sentAt: "desc" },
         include: { customer: true },
       });
@@ -136,7 +156,8 @@ async function runTool(name: string, input: Record<string, unknown>, sessionId: 
       const job = await prisma.job.create({
         data: {
           reference,
-          sessionId,
+          // sessionId is unique, so only the first job of a conversation carries it.
+          sessionId: (await prisma.job.findUnique({ where: { sessionId } })) ? null : sessionId,
           customerId: quote.customerId,
           issue: quote.description,
           urgency: "SAME_DAY",

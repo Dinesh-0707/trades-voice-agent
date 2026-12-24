@@ -46,6 +46,19 @@ Open [http://localhost:3000](http://localhost:3000) to view it.
 - `app/data.ts` / `app/CallDemo.tsx` — the scripted walkthrough scenarios and their UI
 - `prisma/schema.prisma` — the data model (jobs, customers, technicians)
 
+## Security notes
+
+This is a portfolio demo, not a production system. Do not enter real personal details.
+
+- `SESSION_SECRET` (32+ random characters) is required. Chat and sign-in refuse to run without it.
+- Chat is limited per session, per client and per day; messages are capped at 1,000 characters.
+- Password sign-in allows 5 attempts per client in 15 minutes.
+- Voice webhooks are rejected unless `TWILIO_AUTH_TOKEN` is set and the signature is valid.
+- The reseed endpoint is `POST /api/admin/seed` with the header `Authorization: Bearer <DASHBOARD_PASSWORD>`. It deletes all demo data.
+- Run `npm test` for the security tests.
+
+Known limits: one shared password, no per-user accounts, and no automatic deletion of stored messages.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

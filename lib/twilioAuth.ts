@@ -7,8 +7,8 @@ export function validateTwilioSignature(
 ) {
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   if (!authToken) {
-    // Voice isn't configured yet — nothing to validate against.
-    return true;
+    // Fail closed: without the token no request can be shown to come from Twilio.
+    return false;
   }
   if (!signature) return false;
   return twilio.validateRequest(authToken, signature, requestUrl, params);

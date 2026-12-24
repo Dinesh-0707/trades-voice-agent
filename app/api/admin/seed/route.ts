@@ -1,11 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { admitLoginAttempt, clearLoginAttempts } from "@/lib/rateLimit";
+import { hashClient, safeEqual } from "@/lib/security";
 
 export async function POST(request: NextRequest) {
-  const key = request.nextUrl.searchParams.get("key");
-  if (!process.env.DASHBOARD_PASSWORD || key !== process.env.DASHBOARD_PASSWORD) {
+  // Header, not query string, so the password does not end up in request logs.
+  const key = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+  const clientHash = hashClient(request.headers);
+  if (!(await admitLoginAttempt(clientHash))) {
+    return NextResponse.json({ error: "Too many attempts" }, { status: 429 });
+  }
+  if (!process.env.DASHBOARD_PASSWORD || !safeEqual(key, process.env.DASHBOARD_PASSWORD)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  await clearLoginAttempts(clientHash);
 
   await prisma.quote.deleteMany();
   await prisma.job.deleteMany();
